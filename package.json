@@ -1,0 +1,25 @@
+{
+  "name": "pdf",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@fontsource/lalezar": "^5.2.7",
+    "@fontsource/noto-naskh-arabic": "^5.2.11",
+    "@fontsource/vazirmatn": "^5.2.8",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.1",
+    "lucide": "^1.22.0",
+    "pdfjs-dist": "^6.1.200",
+    "vite": "^8.1.0"
+  }
+}
