@@ -302,6 +302,7 @@ body:has(#addTextButton.active) .text-layer {
   cursor: move;
   pointer-events: auto;
   white-space: pre;
+  unicode-bidi: plaintext;
   user-select: none;
 }
 
@@ -355,6 +356,7 @@ body:has(#addTextButton.active) .text-layer {
   color: var(--ink);
   background: #fff;
   font-family: var(--editor-font);
+  unicode-bidi: plaintext;
 }
 
 .editor textarea[dir="rtl"] {

@@ -492,13 +492,16 @@ function openEditor(doc, pageData, item) {
   pageData.textLayer.append(preview);
 
   const currentMetrics = () => ({
-    fontSize: normalizedFontSize(sizeInput.value, initialFontSize),
-    x: normalizedMetric(xInput.input.value, item.x),
-    y: normalizedMetric(yInput.input.value, item.y),
-    width: normalizedMetric(wInput.input.value, item.width, 8),
-    height: normalizedMetric(hInput.input.value, item.height, 8),
-    font: resolveFont(FONT_OPTIONS[Number(editorFontSelect.value)] ?? initialFont),
-    bold: isBold,
+    ...anchoredMetrics({
+      value: textarea.value,
+      x: normalizedMetric(xInput.input.value, item.x),
+      y: normalizedMetric(yInput.input.value, item.y),
+      width: normalizedMetric(wInput.input.value, item.width, 8),
+      height: normalizedMetric(hInput.input.value, item.height, 8),
+      fontSize: normalizedFontSize(sizeInput.value, initialFontSize),
+      font: resolveFont(FONT_OPTIONS[Number(editorFontSelect.value)] ?? initialFont),
+      bold: isBold,
+    }),
   });
 
   const updatePreview = () => {
@@ -609,9 +612,19 @@ function commitEdit(doc, pageData, item, value, metrics = {}) {
   } else if (cleanValue === item.str && !item.isNew) {
     doc.edits.delete(key);
   } else {
-    const x = metrics.x ?? item.x;
+    const anchored = anchoredMetrics({
+      value: cleanValue,
+      x: metrics.x ?? item.x,
+      y: metrics.y ?? item.y,
+      width: metrics.width ?? item.width,
+      height: metrics.height ?? item.height,
+      fontSize: normalizedFontSize(metrics.fontSize, item.fontSize),
+      font: metrics.font ?? existingFont(item),
+      bold: Boolean(metrics.bold),
+    });
+    const x = anchored.x;
     const y = metrics.y ?? item.y;
-    const width = metrics.width ?? item.width;
+    const width = anchored.width;
     const height = metrics.height ?? item.height;
     doc.edits.set(key, {
       ...item,
@@ -622,9 +635,9 @@ function commitEdit(doc, pageData, item, value, metrics = {}) {
       width,
       height,
       direction: guessDirection(cleanValue),
-      fontSize: normalizedFontSize(metrics.fontSize, item.fontSize),
-      font: metrics.font ?? existingFont(item),
-      bold: Boolean(metrics.bold),
+      fontSize: anchored.fontSize,
+      font: anchored.font,
+      bold: anchored.bold,
       background: item.background ? sampleBackground(pageData, x, y, width, height) : item.background,
     });
   }
@@ -856,6 +869,32 @@ function normalizedMetric(value, fallback = 0, min = 0) {
   const metric = Number(value);
   if (!Number.isFinite(metric)) return Math.max(min, Math.round(fallback));
   return Math.max(min, Math.round(metric));
+}
+
+function anchoredMetrics(metrics) {
+  const direction = guessDirection(metrics.value);
+  const fontSize = normalizedFontSize(metrics.fontSize, 16);
+  const font = metrics.font ?? state.fallbackFont;
+  const bold = Boolean(metrics.bold);
+  const requestedWidth = normalizedMetric(metrics.width, 8, 8);
+  const textWidth = measureTextWidth(metrics.value, font, fontSize, bold) + 8;
+  const width = direction === "rtl" ? Math.max(requestedWidth, Math.ceil(textWidth)) : requestedWidth;
+  const right = metrics.x + requestedWidth;
+  return {
+    ...metrics,
+    x: direction === "rtl" ? Math.round(right - width) : metrics.x,
+    width,
+    fontSize,
+    font,
+    bold,
+  };
+}
+
+function measureTextWidth(value, font, fontSize, bold = false) {
+  if (!measureTextWidth.canvas) measureTextWidth.canvas = document.createElement("canvas");
+  const ctx = measureTextWidth.canvas.getContext("2d");
+  ctx.font = `${bold ? "700 " : ""}${fontSize}px ${fontStack(font.family)}`;
+  return ctx.measureText(value || " ").width;
 }
 
 function sampleBackground(pageData, x, y, width, height) {
