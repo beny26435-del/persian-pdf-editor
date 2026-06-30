@@ -507,7 +507,7 @@ function openEditor(doc, pageData, item) {
   const updatePreview = () => {
     const metrics = currentMetrics();
     const value = textarea.value;
-    const direction = guessDirection(value);
+    const direction = editDirection(value);
     applyTextDirection(textarea);
     textarea.style.fontFamily = fontStack(metrics.font.family);
     textarea.style.fontSize = `${metrics.fontSize}px`;
@@ -517,9 +517,8 @@ function openEditor(doc, pageData, item) {
     preview.style.direction = direction;
     preview.style.textAlign = direction === "rtl" ? "right" : "left";
     preview.style.justifyContent = direction === "rtl" ? "flex-end" : "flex-start";
-    preview.style.left = `${metrics.x - (item.isNew ? 0 : 1)}px`;
+    positionPatch(preview, metrics, pageData, item.isNew, direction);
     preview.style.top = `${metrics.y - (item.isNew ? 0 : 1)}px`;
-    preview.style.width = `${metrics.width + (item.isNew ? 0 : 2)}px`;
     preview.style.height = `${metrics.height + (item.isNew ? 0 : 2)}px`;
     preview.style.background = item.background ? sampleBackground(pageData, metrics.x, metrics.y, metrics.width, metrics.height) : "#fff";
     preview.style.fontFamily = fontStack(metrics.font.family);
@@ -634,7 +633,7 @@ function commitEdit(doc, pageData, item, value, metrics = {}) {
       y,
       width,
       height,
-      direction: guessDirection(cleanValue),
+      direction: editDirection(cleanValue),
       fontSize: anchored.fontSize,
       font: anchored.font,
       bold: anchored.bold,
@@ -663,19 +662,19 @@ function paintPatches(doc, pageData) {
     const patch = document.createElement("div");
     patch.className = `patch${edit.isNew ? " new" : ""}`;
     patch.textContent = edit.value;
-    patch.dir = edit.direction;
-    patch.style.direction = edit.direction;
-    patch.style.textAlign = edit.direction === "rtl" ? "right" : "left";
-    patch.style.left = `${edit.x - (edit.isNew ? 0 : 1)}px`;
+    const direction = edit.direction ?? "rtl";
+    patch.dir = direction;
+    patch.style.direction = direction;
+    patch.style.textAlign = direction === "rtl" ? "right" : "left";
+    positionPatch(patch, edit, pageData, edit.isNew, direction);
     patch.style.top = `${edit.y - (edit.isNew ? 0 : 1)}px`;
-    patch.style.width = `${edit.width + (edit.isNew ? 0 : 2)}px`;
     patch.style.height = `${edit.height + (edit.isNew ? 0 : 2)}px`;
     patch.style.background = edit.background ?? (edit.isNew ? "transparent" : "#fff");
     patch.style.fontSize = `${edit.fontSize}px`;
     patch.style.fontFamily = fontStack((edit.font ?? resolveFont(state.selectedFont)).family);
     patch.style.fontWeight = edit.bold ? "700" : "400";
     patch.title = `Font: ${(edit.font ?? resolveFont(state.selectedFont)).label}`;
-    patch.style.justifyContent = edit.direction === "rtl" ? "flex-end" : "flex-start";
+    patch.style.justifyContent = direction === "rtl" ? "flex-end" : "flex-start";
     patch.addEventListener("pointerdown", (event) => startPatchDrag(event, doc, pageData, edit, patch));
     pageData.textLayer.append(patch);
   }
@@ -717,7 +716,7 @@ function updatePatchDrag(event) {
   drag.moved = drag.moved || Math.abs(dx) > 2 || Math.abs(dy) > 2;
   drag.edit.x = Math.max(0, Math.min(drag.originalX + dx, drag.pageData.viewport.width - drag.edit.width));
   drag.edit.y = Math.max(0, Math.min(drag.originalY + dy, drag.pageData.viewport.height - drag.edit.height));
-  drag.patch.style.left = `${drag.edit.x - (drag.edit.isNew ? 0 : 1)}px`;
+  positionPatch(drag.patch, drag.edit, drag.pageData, drag.edit.isNew, drag.edit.direction ?? "rtl");
   drag.patch.style.top = `${drag.edit.y - (drag.edit.isNew ? 0 : 1)}px`;
 }
 
@@ -852,8 +851,12 @@ function guessDirection(value) {
   return "rtl";
 }
 
+function editDirection(value) {
+  return /[A-Za-z]/.test(value) && !/[\u0590-\u08ff]/.test(value) ? "ltr" : "rtl";
+}
+
 function applyTextDirection(element) {
-  const direction = guessDirection(element.value);
+  const direction = editDirection(element.value);
   element.dir = direction;
   element.style.direction = direction;
   element.style.textAlign = direction === "rtl" ? "right" : "left";
@@ -872,7 +875,7 @@ function normalizedMetric(value, fallback = 0, min = 0) {
 }
 
 function anchoredMetrics(metrics) {
-  const direction = guessDirection(metrics.value);
+  const direction = editDirection(metrics.value);
   const fontSize = normalizedFontSize(metrics.fontSize, 16);
   const font = metrics.font ?? state.fallbackFont;
   const bold = Boolean(metrics.bold);
@@ -888,6 +891,19 @@ function anchoredMetrics(metrics) {
     font,
     bold,
   };
+}
+
+function positionPatch(element, metrics, pageData, isNew, direction = "rtl") {
+  const inset = isNew ? 0 : 1;
+  const width = metrics.width + (isNew ? 0 : 2);
+  element.style.width = `${width}px`;
+  if (direction === "rtl") {
+    element.style.left = "auto";
+    element.style.right = `${pageData.viewport.width - (metrics.x + metrics.width) - inset}px`;
+  } else {
+    element.style.right = "auto";
+    element.style.left = `${metrics.x - inset}px`;
+  }
 }
 
 function measureTextWidth(value, font, fontSize, bold = false) {
