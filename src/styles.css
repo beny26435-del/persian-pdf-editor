@@ -377,10 +377,12 @@ body:has(#addTextButton.active) .text-layer {
   gap: 8px;
   margin-top: 8px;
   direction: ltr;
+  flex-wrap: wrap;
 }
 
 .size-field,
-.metric-field {
+.metric-field,
+.font-field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -394,7 +396,8 @@ body:has(#addTextButton.active) .text-layer {
 }
 
 .size-field input,
-.metric-field input {
+.metric-field input,
+.font-field select {
   width: 54px;
   border: 0;
   outline: 0;
@@ -404,6 +407,11 @@ body:has(#addTextButton.active) .text-layer {
 
 .metric-field input {
   width: 46px;
+}
+
+.font-field select {
+  width: 112px;
+  cursor: pointer;
 }
 
 .editor-actions {
@@ -428,6 +436,11 @@ body:has(#addTextButton.active) .text-layer {
 .mini-button.confirm {
   color: #fff;
   background: var(--accent);
+}
+
+.mini-button.toggle.active {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .status {

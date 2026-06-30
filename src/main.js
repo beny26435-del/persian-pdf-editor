@@ -11,6 +11,7 @@ import { jsPDF } from "jspdf";
 import JSZip from "jszip";
 import {
   Archive,
+  Bold,
   Check,
   Download,
   FileText,
@@ -85,7 +86,7 @@ const state = {
 };
 
 createIcons({
-  icons: { Archive, Check, Download, FileText, Trash2, Type, Upload, X },
+  icons: { Archive, Bold, Check, Download, FileText, Trash2, Type, Upload, X },
 });
 
 initFontMenu();
@@ -435,6 +436,8 @@ function openEditor(doc, pageData, item) {
   const editor = document.createElement("form");
   const textarea = document.createElement("textarea");
   const controls = document.createElement("div");
+  const fontField = document.createElement("label");
+  const editorFontSelect = document.createElement("select");
   const sizeField = document.createElement("label");
   const sizeInput = document.createElement("input");
   const xInput = metricInput("X", existing?.x ?? item.x);
@@ -442,20 +445,34 @@ function openEditor(doc, pageData, item) {
   const wInput = metricInput("W", existing?.width ?? item.width);
   const hInput = metricInput("H", existing?.height ?? item.height);
   const actions = document.createElement("div");
+  const boldButton = iconButton("bold", "toggle");
   const confirm = iconButton("check", "confirm");
   const cancel = iconButton("x");
   const initialFontSize = Math.round(existing?.fontSize ?? item.fontSize ?? 16);
+  const initialFont = existing?.font ?? item.font ?? resolveFont(state.selectedFont);
+  let isBold = Boolean(existing?.bold ?? item.bold);
 
   editor.className = "editor";
   editor.style.left = `${Math.min(item.x, pageData.viewport.width - 236)}px`;
   editor.style.top = `${Math.min(item.y + item.height + 6, pageData.viewport.height - 120)}px`;
   textarea.value = existing?.value ?? item.str;
   applyTextDirection(textarea);
-  const editorFont = existing?.font ?? item.font ?? resolveFont(state.selectedFont);
-  textarea.style.fontFamily = fontStack(editorFont.family);
+  textarea.style.fontFamily = fontStack(initialFont.family);
   textarea.style.fontSize = `${initialFontSize}px`;
-  textarea.title = `Font: ${editorFont.label}`;
+  textarea.style.fontWeight = isBold ? "700" : "400";
+  textarea.title = `Font: ${initialFont.label}`;
   controls.className = "editor-controls";
+  fontField.className = "font-field";
+  fontField.textContent = "Font";
+  editorFontSelect.replaceChildren(
+    ...FONT_OPTIONS.map((font, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = font.label;
+      return option;
+    }),
+  );
+  editorFontSelect.value = String(fontIndexFor(initialFont));
   sizeField.className = "size-field";
   sizeField.textContent = "Size";
   sizeInput.type = "number";
@@ -464,25 +481,77 @@ function openEditor(doc, pageData, item) {
   sizeInput.step = "1";
   sizeInput.value = String(initialFontSize);
   sizeInput.inputMode = "numeric";
+  boldButton.type = "button";
+  boldButton.title = "Bold";
+  boldButton.setAttribute("aria-pressed", String(isBold));
+  boldButton.classList.toggle("active", isBold);
   actions.className = "editor-actions";
 
-  textarea.addEventListener("input", () => {
+  const preview = document.createElement("div");
+  preview.className = "patch preview-patch";
+  pageData.textLayer.append(preview);
+
+  const currentMetrics = () => ({
+    fontSize: normalizedFontSize(sizeInput.value, initialFontSize),
+    x: normalizedMetric(xInput.input.value, item.x),
+    y: normalizedMetric(yInput.input.value, item.y),
+    width: normalizedMetric(wInput.input.value, item.width, 8),
+    height: normalizedMetric(hInput.input.value, item.height, 8),
+    font: resolveFont(FONT_OPTIONS[Number(editorFontSelect.value)] ?? initialFont),
+    bold: isBold,
+  });
+
+  const updatePreview = () => {
+    const metrics = currentMetrics();
+    const value = textarea.value;
+    const direction = guessDirection(value);
     applyTextDirection(textarea);
+    textarea.style.fontFamily = fontStack(metrics.font.family);
+    textarea.style.fontSize = `${metrics.fontSize}px`;
+    textarea.style.fontWeight = metrics.bold ? "700" : "400";
+    preview.textContent = value || " ";
+    preview.dir = direction;
+    preview.style.direction = direction;
+    preview.style.textAlign = direction === "rtl" ? "right" : "left";
+    preview.style.justifyContent = direction === "rtl" ? "flex-end" : "flex-start";
+    preview.style.left = `${metrics.x - (item.isNew ? 0 : 1)}px`;
+    preview.style.top = `${metrics.y - (item.isNew ? 0 : 1)}px`;
+    preview.style.width = `${metrics.width + (item.isNew ? 0 : 2)}px`;
+    preview.style.height = `${metrics.height + (item.isNew ? 0 : 2)}px`;
+    preview.style.background = item.background ? sampleBackground(pageData, metrics.x, metrics.y, metrics.width, metrics.height) : "#fff";
+    preview.style.fontFamily = fontStack(metrics.font.family);
+    preview.style.fontSize = `${metrics.fontSize}px`;
+    preview.style.fontWeight = metrics.bold ? "700" : "400";
+  };
+
+  textarea.addEventListener("input", () => {
+    updatePreview();
   });
 
   sizeInput.addEventListener("input", () => {
-    textarea.style.fontSize = `${normalizedFontSize(sizeInput.value, initialFontSize)}px`;
+    updatePreview();
+  });
+
+  editorFontSelect.addEventListener("change", () => {
+    const font = FONT_OPTIONS[Number(editorFontSelect.value)] ?? AUTO_FONT;
+    if (!font.auto) state.fallbackFont = font;
+    updatePreview();
+  });
+
+  for (const metric of [xInput, yInput, wInput, hInput]) {
+    metric.input.addEventListener("input", updatePreview);
+  }
+
+  boldButton.addEventListener("click", () => {
+    isBold = !isBold;
+    boldButton.classList.toggle("active", isBold);
+    boldButton.setAttribute("aria-pressed", String(isBold));
+    updatePreview();
   });
 
   editor.addEventListener("submit", (event) => {
     event.preventDefault();
-    commitEdit(doc, pageData, item, textarea.value, {
-      fontSize: normalizedFontSize(sizeInput.value, initialFontSize),
-      x: normalizedMetric(xInput.input.value, item.x),
-      y: normalizedMetric(yInput.input.value, item.y),
-      width: normalizedMetric(wInput.input.value, item.width, 8),
-      height: normalizedMetric(hInput.input.value, item.height, 8),
-    });
+    commitEdit(doc, pageData, item, textarea.value, currentMetrics());
   });
 
   cancel.addEventListener("click", (event) => {
@@ -494,25 +563,21 @@ function openEditor(doc, pageData, item) {
     if (event.key === "Escape") closeEditor();
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
-      commitEdit(doc, pageData, item, textarea.value, {
-        fontSize: normalizedFontSize(sizeInput.value, initialFontSize),
-        x: normalizedMetric(xInput.input.value, item.x),
-        y: normalizedMetric(yInput.input.value, item.y),
-        width: normalizedMetric(wInput.input.value, item.width, 8),
-        height: normalizedMetric(hInput.input.value, item.height, 8),
-      });
+      commitEdit(doc, pageData, item, textarea.value, currentMetrics());
     }
   });
 
+  fontField.append(editorFontSelect);
   sizeField.append(sizeInput);
-  controls.append(sizeField, xInput.label, yInput.label, wInput.label, hInput.label);
-  actions.append(confirm, cancel);
+  controls.append(fontField, sizeField, xInput.label, yInput.label, wInput.label, hInput.label);
+  actions.append(boldButton, confirm, cancel);
   editor.append(textarea, controls, actions);
   pageData.textLayer.append(editor);
-  state.editor = editor;
+  state.editor = { form: editor, preview };
+  updatePreview();
   textarea.focus();
   textarea.select();
-  createIcons({ icons: { Check, X } });
+  createIcons({ icons: { Bold, Check, X } });
 }
 
 function iconButton(icon, className = "") {
@@ -558,7 +623,8 @@ function commitEdit(doc, pageData, item, value, metrics = {}) {
       height,
       direction: guessDirection(cleanValue),
       fontSize: normalizedFontSize(metrics.fontSize, item.fontSize),
-      font: existingFont(item),
+      font: metrics.font ?? existingFont(item),
+      bold: Boolean(metrics.bold),
       background: item.background ? sampleBackground(pageData, x, y, width, height) : item.background,
     });
   }
@@ -567,7 +633,12 @@ function commitEdit(doc, pageData, item, value, metrics = {}) {
 }
 
 function closeEditor() {
-  state.editor?.remove();
+  if (state.editor?.form) {
+    state.editor.form.remove();
+    state.editor.preview?.remove();
+  } else {
+    state.editor?.remove?.();
+  }
   state.editor = null;
 }
 
@@ -589,6 +660,7 @@ function paintPatches(doc, pageData) {
     patch.style.background = edit.background ?? (edit.isNew ? "transparent" : "#fff");
     patch.style.fontSize = `${edit.fontSize}px`;
     patch.style.fontFamily = fontStack((edit.font ?? resolveFont(state.selectedFont)).family);
+    patch.style.fontWeight = edit.bold ? "700" : "400";
     patch.title = `Font: ${(edit.font ?? resolveFont(state.selectedFont)).label}`;
     patch.style.justifyContent = edit.direction === "rtl" ? "flex-end" : "flex-start";
     patch.addEventListener("pointerdown", (event) => startPatchDrag(event, doc, pageData, edit, patch));
@@ -739,7 +811,7 @@ function drawEdit(ctx, edit, ratio) {
   ctx.beginPath();
   ctx.rect(x - pad, y - pad, width + pad * 2, height + pad * 2);
   ctx.clip();
-  ctx.font = `${fontSize}px ${families}`;
+  ctx.font = `${edit.bold ? "700 " : ""}${fontSize}px ${families}`;
 
   const textX = edit.direction === "rtl" ? x + width - pad : x + pad;
   ctx.fillText(edit.value, textX, y + height / 2);
@@ -833,6 +905,12 @@ function fontStack(family) {
 function resolveFont(font) {
   if (!font || font.auto) return state.fallbackFont;
   return font;
+}
+
+function fontIndexFor(font) {
+  if (!font) return 0;
+  const index = FONT_OPTIONS.findIndex((option) => option.label === font.label);
+  return index >= 0 ? index : 0;
 }
 
 function detectPdfFont(item, styles = {}) {
